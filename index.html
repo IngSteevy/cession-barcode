@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Générateur Code-Barres - Cessions d'Actions</title>
+
+  <!-- JsBarcode -->
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <!-- html2canvas pour téléchargement -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- ZXing Browser pour scanner via caméra -->
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.0.9/umd/index.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin:0; padding:0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg,#1e3c72 0%,#2a5298 100%);
+      min-height:100vh; padding:20px;
+    }
+    .container {
+      max-width:1200px; margin:0 auto; background:#fff; border-radius:12px;
+      box-shadow:0 20px 60px rgba(0,0,0,0.25); overflow:hidden;
+    }
+    .header { background:linear-gradient(135deg,#1e3c72 0%,#2a5298 100%); color:white; padding:20px; text-align:center; }
+    .header h1 { font-size:1.8rem; margin-bottom:6px; }
+    .content { display:grid; grid-template-columns:1fr 1.3fr; gap:20px; padding:24px; }
+    .section { background:#f8f9fa; padding:18px; border-radius:10px; box-shadow:0 4px 8px rgba(0,0,0,0.05); }
+    .section h2 { color:#1e3c72; margin-bottom:12px; font-size:1.1rem; border-bottom:3px solid #1e3c72; padding-bottom:8px; }
+    .input-group { margin-bottom:10px; }
+    .input-group label { display:block; font-weight:700; margin-bottom:6px; color:#333; }
+    input[type="text"], input[type="number"], input[type="date"], textarea {
+      width:100%; padding:10px; border:2px solid #ddd; border-radius:8px; font-size:0.95rem;
+    }
+    input:focus, textarea:focus { border-color:#1e3c72; outline:none; }
+    .btn { width:100%; padding:10px; border:none; border-radius:8px; font-weight:700; cursor:pointer; }
+    .btn-primary { background:#00d084; color:#fff; }
+    .btn-secondary { background:#6c757d; color:#fff; }
+    .info-text { padding:8px; background:#e3f2fd; border-left:4px solid #2196F3; border-radius:6px; margin-bottom:12px; }
+    .success-message, .error-message { padding:10px; border-radius:6px; margin-top:10px; display:none; }
+    .success-message { background:#d4edda; color:#155724; border-left:4px solid #28a745; }
+    .error-message { background:#f8d7da; color:#721c24; border-left:4px solid #dc3545; }
+
+    /* barcode card */
+    .barcode-container { background:#fff; padding:18px; border-radius:10px; border:3px solid #1e3c72; text-align:center; margin-top:12px; }
+    .barcode-header { background:#1e3c72; color:#fff; padding:10px; border-radius:8px 8px 0 0; margin:-18px -18px 12px -18px; }
+    .barcode-info { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; text-align:left; }
+    .info-box { background:#f8f9fa; padding:10px; border-radius:8px; border-left:3px solid #1e3c72; }
+    .info-label { font-size:0.85rem; color:#666; margin-bottom:6px; }
+    .info-value { font-weight:700; color:#1e3c72; font-size:1rem; }
+
+    #barcodeCanvas { display:block; margin:18px auto; max-width:100%; }
+    #barcodeText { margin-top:6px; font-weight:700; color:#111; font-size:1rem; }
+
+    .action-buttons { display:flex; gap:8px; margin-top:10px; }
+    .action-buttons .btn { flex:1; }
+
+    @media (max-width:1000px) {
+      .content { grid-template-columns:1fr; }
+      .barcode-info { grid-template-columns:1fr; }
+    }
+
+    @media print {
+      .no-print { display:none !important; }
+      .container { box-shadow:none; border-radius:0; }
+    }
+
+    /* hidden input for keyboard scanner */
+    #scanInput { position: absolute; left:-9999px; top:auto; width:1px; height:1px; opacity:0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header no-print">
+      <h1>📊 Générateur Code-Barres — Cessions d'Actions</h1>
+      <p>Génère, imprime, télécharge et scanne le code-barres contenant les infos (affiche le CESSIONNAIRE après scan).</p>
+    </div>
+
+    <div class="content">
+      <!-- Formulaire -->
+      <div class="section no-print">
+        <h2>📝 Informations de la Cession</h2>
+        <div class="info-text">Remplis puis clique <strong>Générer</strong>. Tu peux ensuite scanner (caméra ou lecteur USB) pour récupérer les infos (le cessionnaire sera affiché après scan).</div>
+
+        <div class="input-group">
+          <label>🏢 Nom de l'Entreprise *</label>
+          <input id="companyName" type="text" placeholder="Ex: Tech Solutions Inc.">
+        </div>
+
+        <div class="input-group">
+          <label>👤 Nom du Cédant (Vendeur) *</label>
+          <input id="sellerName" type="text" placeholder="Prénom Nom">
+        </div>
+
+        <div class="input-group">
+          <label>👥 Nom du Cessionnaire (Acheteur) *</label>
+          <input id="buyerName" type="text" placeholder="Prénom Nom">
+        </div>
+
+        <div class="input-group">
+          <label>📊 Quantité d'Actions *</label>
+          <input id="shareQuantity" type="number" min="1" placeholder="Ex: 100">
+        </div>
+
+        <div class="input-group">
+          <label>💵 Prix Unitaire par Action ($) *</label>
+          <input id="pricePerShare" type="number" min="0" step="0.01" placeholder="Ex: 500.00">
+        </div>
+
+        <div class="input-group">
+          <label>💰 Montant Total ($)</label>
+          <input id="totalAmount" type="text" readonly placeholder="Calculé automatiquement" style="background:#eee;">
+        </div>
+
+        <div class="input-group">
+          <label>📅 Date de la Cession *</label>
+          <input id="cessionDate" type="date">
+        </div>
+
+        <div class="input-group">
+          <label>📝 Notes / Référence</label>
+          <textarea id="notes" rows="3" placeholder="Numéro de contrat, observations..."></textarea>
+        </div>
+
+        <button id="generateBtn" class="btn btn-primary">✨ Générer le Code-Barres</button>
+
+        <div class="success-message" id="successMsg"></div>
+        <div class="error-message" id="errorMsg"></div>
+
+        <hr style="margin:12px 0; border:none; border-top:1px dashed #ddd;">
+
+        <div style="display:flex; gap:8px;">
+          <button id="scanBtn" class="btn btn-secondary" style="flex:1;">📷 Scanner (caméra)</button>
+          <button id="scanUsbBtn" class="btn btn-secondary" style="flex:1;">⌨️ Scanner (USB)</button>
+        </div>
+
+        <!-- Champ caché pour scanner USB (émulation clavier) -->
+        <input id="scanInput" type="text" autocomplete="off" />
+
+      </div>
+
+      <!-- Affichage -->
+      <div class="section">
+        <h2>📋 Code-Barres & Informations</h2>
+
+        <div id="barcodeDisplay" style="display:none;">
+          <div class="barcode-container" id="printableArea">
+            <div class="barcode-header">
+              <h3 id="displayCompany" style="margin:0;">ENTREPRISE</h3>
+              <p style="margin:6px 0 0 0; opacity:0.9;">CERTIFICAT DE CESSION D'ACTIONS</p>
+            </div>
+
+            <div class="barcode-info" style="margin-top:10px;">
+              <div class="info-box">
+                <div class="info-label">👤 Cédant</div>
+                <div class="info-value" id="displaySeller">-</div>
+              </div>
+              <div class="info-box">
+                <div class="info-label">👥 Cessionnaire</div>
+                <div class="info-value" id="displayBuyer">-</div>
+              </div>
+              <div class="info-box">
+                <div class="info-label">📅 Date</div>
+                <div class="info-value" id="displayDate">-</div>
+              </div>
+            </div>
+
+            <div class="barcode-info" style="margin-top:8px;">
+              <div class="info-box">
+                <div class="info-label">📊 Quantité d'Actions</div>
+                <div class="info-value" id="displayQuantity">-</div>
+              </div>
+              <div class="info-box">
+                <div class="info-label">💵 Prix Unitaire</div>
+                <div class="info-value" id="displayPrice">-</div>
+              </div>
+              <div class="info-box">
+                <div class="info-label">💰 Montant Total</div>
+                <div class="info-value" id="displayAmount">-</div>
+              </div>
+            </div>
+
+            <!-- SVG du code-barres -->
+            <div style="margin-top:14px;">
+              <svg id="barcodeCanvas"></svg>
+              <!-- texte sous le code-barres (affichera uniquement le numéro unique) -->
+              <div id="barcodeText" aria-hidden="true"></div>
+            </div>
+
+            <div id="displayNotes" style="display:none; background:#fff3cd; padding:8px; border-radius:6px; margin-top:12px;">
+              <strong>📝 Notes:</strong> <span id="notesText"></span>
+            </div>
+
+            <div style="margin-top:12px; color:#666; font-size:0.9rem;">
+              <span id="displayBarcode">Code: -</span> • Généré le <span id="displayGenerated">-</span>
+            </div>
+
+            <div class="action-buttons no-print">
+              <button id="downloadFullBtn" class="btn btn-primary">💾 Télécharger Page Complète</button>
+              <button id="printBtn" class="btn btn-secondary">🖨️ Imprimer</button>
+              <button id="resetBtn" class="btn btn-secondary">🔄 Nouveau</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="placeholderMsg" class="info-text">⬅️ Remplis le formulaire et clique "Générer" pour voir le code-barres.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Intl formatter USD
+    const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+
+    // Initial date
+    document.getElementById('cessionDate').valueAsDate = new Date();
+
+    // Calculate total and show in readonly as USD
+    function calculateTotalField() {
+      const q = parseFloat(document.getElementById('shareQuantity').value) || 0;
+      const p = parseFloat(document.getElementById('pricePerShare').value) || 0;
+      const total = q * p;
+      document.getElementById('totalAmount').value = usdFmt.format(total);
+    }
+    document.getElementById('shareQuantity').addEventListener('input', calculateTotalField);
+    document.getElementById('pricePerShare').addEventListener('input', calculateTotalField);
+    calculateTotalField();
+
+    // Helper: show error/success
+    function showError(msg) {
+      const e = document.getElementById('errorMsg');
+      e.textContent = msg; e.style.display = 'block';
+      document.getElementById('successMsg').style.display = 'none';
+    }
+    function showSuccess(msg) {
+      const s = document.getElementById('successMsg');
+      s.textContent = msg; s.style.display = 'block';
+      document.getElementById('errorMsg').style.display = 'none';
+    }
+
+    // Generate unique code function
+    function generateUniqueCode(company, seller, date) {
+      const companyCode = (company.substring(0,3) || 'XXX').toUpperCase().replace(/[^A-Z]/g,'X');
+      const sellerCode = (seller.substring(0,2) || 'XX').toUpperCase().replace(/[^A-Z]/g,'X');
+      const d = new Date(date);
+      const dateCode = d.getFullYear().toString().substring(2) + ('0'+(d.getMonth()+1)).slice(-2) + ('0'+d.getDate()).slice(-2);
+      const rnd = Math.floor(1000 + Math.random()*9000);
+      return companyCode + sellerCode + dateCode + rnd;
+    }
+
+    // When click Generate
+    document.getElementById('generateBtn').addEventListener('click', function () {
+      // hide messages
+      document.getElementById('successMsg').style.display = 'none';
+      document.getElementById('errorMsg').style.display = 'none';
+
+      // read values
+      const company = document.getElementById('companyName').value.trim();
+      const seller = document.getElementById('sellerName').value.trim();
+      const buyer = document.getElementById('buyerName').value.trim();
+      const qty = parseInt(document.getElementById('shareQuantity').value, 10);
+      const price = parseFloat(document.getElementById('pricePerShare').value);
+      const date = document.getElementById('cessionDate').value;
+      const notes = document.getElementById('notes').value.trim();
+
+      // validate
+      if (!company) return showError("⚠️ Veuillez entrer le nom de l'entreprise.");
+      if (!seller) return showError("⚠️ Veuillez entrer le nom du cédant.");
+      if (!buyer) return showError("⚠️ Veuillez entrer le nom du cessionnaire.");
+      if (!qty || qty <= 0) return showError("⚠️ Veuillez entrer une quantité d'actions valide.");
+      if (isNaN(price) || price < 0) return showError("⚠️ Veuillez entrer un prix unitaire valide.");
+      if (!date) return showError("⚠️ Veuillez sélectionner une date.");
+
+      // compute
+      const uniqueCode = generateUniqueCode(company, seller, date);
+      const encodedBuyer = encodeURIComponent(buyer);
+      // barcode value encodé: UNIQUE|buyerEncoded|quantity|YYYY-MM-DD
+      const barcodeValue = `${uniqueCode}|${encodedBuyer}|${qty}|${date}`;
+
+      // fill display card
+      document.getElementById('displayCompany').textContent = company.toUpperCase();
+      document.getElementById('displaySeller').textContent = seller;
+      document.getElementById('displayBuyer').textContent = buyer; // show buyer immediately too
+      document.getElementById('displayDate').textContent = new Date(date).toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' });
+      document.getElementById('displayQuantity').textContent = qty.toLocaleString('en-US') + ' actions';
+      document.getElementById('displayPrice').textContent = usdFmt.format(price);
+      document.getElementById('displayAmount').textContent = usdFmt.format(qty * price);
+      document.getElementById('displayBarcode').textContent = 'Code: ' + uniqueCode;
+      document.getElementById('displayGenerated').textContent = new Date().toLocaleString('fr-FR');
+
+      // notes
+      if (notes) {
+        document.getElementById('notesText').textContent = notes;
+        document.getElementById('displayNotes').style.display = 'block';
+      } else {
+        document.getElementById('displayNotes').style.display = 'none';
+      }
+
+      // Generate the barcode SVG using barcodeValue but display only unique code under
+      try {
+        JsBarcode("#barcodeCanvas", barcodeValue, {
+          format: "CODE128",
+          width: 2,
+          height: 90,
+          displayValue: false, // hide automatic displayValue
+          margin: 8,
+          lineColor: "#000000",
+          background: "#ffffff"
+        });
+
+        // show unique code under barcode
+        document.getElementById('barcodeText').textContent = uniqueCode;
+      } catch (err) {
+        console.error(err);
+        showError("Erreur lors de la génération du code-barres.");
+        return;
+      }
+
+      // show card
+      document.getElementById('placeholderMsg').style.display = 'none';
+      document.getElementById('barcodeDisplay').style.display = 'block';
+      showSuccess("✅ Code-barres généré avec succès ! Scannez pour voir le CESSIONNAIRE, la quantité et la date.");
+      // scroll to view
+      document.getElementById('barcodeDisplay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    // Download printable area as PNG
+    document.getElementById('downloadFullBtn').addEventListener('click', async function () {
+      const btn = this;
+      btn.disabled = true;
+      btn.textContent = '⏳ Génération...';
+
+      try {
+        // hide no-print elements temporarely
+        const noPrint = document.querySelectorAll('.no-print');
+        noPrint.forEach(el => el.style.visibility = 'hidden');
+
+        const printable = document.getElementById('printableArea');
+        const canvas = await html2canvas(printable, { scale: 2, backgroundColor: '#ffffff', useCORS:true });
+        const dataUrl = canvas.toDataURL('image/png');
+
+        // restore visibility
+        noPrint.forEach(el => el.style.visibility = '');
+
+        // download
+        const a = document.createElement('a');
+        const company = (document.getElementById('companyName').value || 'document').replace(/[^a-z0-9]/gi, '_');
+        const date = new Date().toISOString().slice(0,10);
+        a.download = `Cession_${company}_${date}.png`;
+        a.href = dataUrl;
+        a.click();
+      } catch (err) {
+        alert('Erreur lors du téléchargement : ' + (err.message || err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 Télécharger Page Complète';
+      }
+    });
+
+    // Print
+    document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
+
+    // Reset
+    document.getElementById('resetBtn').addEventListener('click', function () {
+      if (!confirm('Créer un nouveau code-barres ? Les données actuelles ne seront pas sauvegardées.')) return;
+      document.getElementById('companyName').value = '';
+      document.getElementById('sellerName').value = '';
+      document.getElementById('buyerName').value = '';
+      document.getElementById('shareQuantity').value = '';
+      document.getElementById('pricePerShare').value = '';
+      document.getElementById('totalAmount').value = '';
+      document.getElementById('cessionDate').valueAsDate = new Date();
+      document.getElementById('notes').value = '';
+      document.getElementById('barcodeDisplay').style.display = 'none';
+      document.getElementById('placeholderMsg').style.display = 'block';
+      document.getElementById('successMsg').style.display = 'none';
+      document.getElementById('errorMsg').style.display = 'none';
+    });
+
+    /***********************
+     * SCAN VIA CAMERA (ZXing)
+     ***********************/
+    const codeReader = new ZXing.BrowserMultiFormatReader();
+
+    document.getElementById('scanBtn').addEventListener('click', async function () {
+      // Create overlay with video
+      try {
+        const devices = await ZXing.BrowserCodeReader.listVideoInputDevices();
+        if (!devices || devices.length === 0) {
+          alert('Aucune caméra détectée.');
+          return;
+        }
+
+        // build overlay
+        const overlay = document.createElement('div');
+        overlay.style.position = 'fixed'; overlay.style.top = 0; overlay.style.left = 0;
+        overlay.style.width = '100%'; overlay.style.height = '100%'; overlay.style.zIndex = 9999;
+        overlay.style.background = 'rgba(0,0,0,0.7)'; overlay.style.display = 'flex';
+        overlay.style.alignItems = 'center'; overlay.style.justifyContent = 'center';
+
+        const box = document.createElement('div');
+        box.style.width = '90%'; box.style.maxWidth = '720px'; box.style.background = '#fff';
+        box.style.borderRadius = '10px'; box.style.padding = '12px'; box.style.textAlign = 'center';
+
+        const videoEl = document.createElement('video');
+        videoEl.style.width = '100%'; videoEl.style.height = 'auto'; videoEl.setAttribute('muted','');
+        const info = document.createElement('div'); info.style.marginTop = '8px'; info.textContent = 'Positionne le code-barres devant la caméra';
+        const cancelBtn = document.createElement('button'); cancelBtn.textContent = 'Annuler';
+        cancelBtn.className = 'btn btn-secondary'; cancelBtn.style.marginTop = '8px';
+
+        box.appendChild(videoEl); box.appendChild(info); box.appendChild(cancelBtn);
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        // choose camera (rear if available)
+        let selectedDeviceId = devices[0].deviceId;
+        for (const d of devices) {
+          const lbl = (d.label || '').toLowerCase();
+          if (lbl.includes('back') || lbl.includes('rear') || lbl.includes('arrière')) { selectedDeviceId = d.deviceId; break; }
+        }
+
+        // start decode
+        codeReader.decodeFromVideoDevice(selectedDeviceId, videoEl, (result, err) => {
+          if (result) {
+            // stop reader and remove overlay
+            codeReader.reset();
+            overlay.remove();
+            parseScannedValue(result.getText());
+          }
+          // ignore NotFoundException
+          if (err && !(err instanceof ZXing.NotFoundException)) {
+            console.error(err);
+          }
+        });
+
+        cancelBtn.addEventListener('click', () => {
+          codeReader.reset();
+          overlay.remove();
+        });
+      } catch (err) {
+        alert('Erreur caméra : ' + (err.message || err));
+      }
+    });
+
+    /***********************
+     * USB scanner (keyboard emulation)
+     ***********************/
+    const scanInput = document.getElementById('scanInput');
+    document.getElementById('scanUsbBtn').addEventListener('click', function () {
+      // focus hidden input
+      scanInput.focus();
+      showSuccess('📥 Prêt pour le scan USB — scannez maintenant (le champ caché captera la valeur).');
+    });
+
+    // handle Enter from scanner
+    scanInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        const val = scanInput.value.trim();
+        scanInput.value = '';
+        if (val) parseScannedValue(val);
+      }
+    });
+
+    /***********************
+     * Parse scanned barcode value and fill UI
+     * Expected format: UNIQUE|encodedBuyer|quantity|YYYY-MM-DD
+     ***********************/
+    function parseScannedValue(scanned) {
+      const parts = scanned.split('|');
+      if (parts.length >= 4) {
+        const unique = parts[0];
+        const qty = parts[parts.length - 2];
+        const date = parts[parts.length - 1];
+        const buyerEncodedParts = parts.slice(1, parts.length - 2);
+        const buyerEncoded = buyerEncodedParts.join('|');
+        let buyerDecoded = '';
+        try { buyerDecoded = decodeURIComponent(buyerEncoded); } catch (e) { buyerDecoded = buyerEncoded; }
+
+        // Update display card fields - show CESSIONNAIRE (buyer)
+        document.getElementById('displayBarcode').textContent = 'Code: ' + unique;
+        document.getElementById('displayBuyer').textContent = buyerDecoded;
+        // Quantity
+        const qtyNum = parseInt(qty, 10) || 0;
+        document.getElementById('displayQuantity').textContent = qtyNum.toLocaleString('en-US') + ' actions';
+        // Date formatting
+        try {
+          document.getElementById('displayDate').textContent = new Date(date).toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' });
+        } catch (e) {
+          document.getElementById('displayDate').textContent = date;
+        }
+
+        // Also fill form fields (if present) to let user edit
+        document.getElementById('buyerName').value = buyerDecoded;
+        document.getElementById('shareQuantity').value = qtyNum;
+        document.getElementById('cessionDate').value = date;
+        calculateTotalField();
+
+        // Show barcode text under SVG as unique code
+        document.getElementById('barcodeText').textContent = unique;
+
+        // Show card if hidden
+        document.getElementById('placeholderMsg').style.display = 'none';
+        document.getElementById('barcodeDisplay').style.display = 'block';
+
+        showSuccess('✅ Code scanné : CESSIONNAIRE, quantité et date affichés.');
+      } else {
+        showError('⚠️ Format du code-barres non reconnu. (attendu UNIQUE|cessionnaire|qty|date)');
+      }
+    }
+
+    // Convenience: focus scan input via Ctrl+Shift+S
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') {
+        scanInput.focus();
+      }
+    });
+
+  </script>
+</body>
+</html>
